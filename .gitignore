@@ -1,0 +1,5 @@
+/target
+*.txt
+*.duckdb
+*.zip
+bloodhound_*/
