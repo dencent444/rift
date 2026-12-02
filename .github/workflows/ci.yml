@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "2"
+
+jobs:
+  check:
+    name: Build, test, fmt, clippy
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Toolchain version is pinned in rust-toolchain.toml (channel = "1.100.1").
+      # dtolnay/rust-toolchain reads that file automatically when no `toolchain` key is set.
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry + build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Build (release)
+        run: cargo build --release --locked -j 2
+
+      - name: Tests
+        run: cargo test --locked -j 2 -- --test-threads=2
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+        # Hard gate: unformatted code fails the PR.
+
+      - name: Clippy (-D warnings)
+        # Hard gate: any clippy warning fails the PR.
+        # Exceptions are documented inline with #[allow(...)] — see src/lib.rs crate-level allows:
+        #   dead_code          — exploit-mode functions defined but not yet wired to CLI args
+        #   too_many_arguments — Kerberos ASN.1 constructors and LDAP queries require many params
+        #   type_complexity    — BloodHound archive type is intentionally complex
+        #   should_implement_trait — from_str helpers that are not FromStr impls by design
+        # Per-file allows are in the relevant source files next to the code they cover.
+        run: cargo clippy --all-targets -j 2 -- -D warnings
+
+  # Dependency advisory — informational; does not block merge until CVEs are actionable.
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit
+        run: cargo audit
+        continue-on-error: true  # advisory-only; promote to hard gate when cargo-deny is added
