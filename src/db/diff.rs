@@ -10,8 +10,10 @@ impl RiftDb {
         // Compare only against the most recent prior complete session run at the
         // SAME level, so an L3 baseline is never diffed against a later L2 scan
         // (which does not run the L3 checks) and reported as mass "RESOLVED".
-        let mut stmt = self.conn.prepare(
-            "SELECT f.category, f.id, f.severity
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT f.category, f.id, f.severity
              FROM findings f
              JOIN sessions s ON s.id = f.session_id
              WHERE s.id = (
@@ -20,17 +22,21 @@ impl RiftDb {
                    AND complete = TRUE
                    AND level = (SELECT level FROM sessions WHERE id = ?)
                    AND id < ?
-             )"
-        ).map_err(|e| anyhow!("Query failed: {}", e))?;
+             )",
+            )
+            .map_err(|e| anyhow!("Query failed: {}", e))?;
 
         let rows = stmt
-            .query_map(params![domain, current_session_id, current_session_id], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
+            .query_map(
+                params![domain, current_session_id, current_session_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
             .map_err(|e| anyhow!("Query failed: {}", e))?;
 
         rows.collect::<std::result::Result<Vec<_>, _>>()

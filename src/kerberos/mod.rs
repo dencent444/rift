@@ -46,8 +46,8 @@ mod user_enum;
 
 pub use asrep::asrep_roast;
 pub(crate) use error::extract_krb_error_code;
-use preauth::{build_preauth_padata_etype, probe_etype_info, select_key, AsKey, Probe};
 pub(crate) use preauth::rc4_md4_hash;
+use preauth::{build_preauth_padata_etype, probe_etype_info, select_key, AsKey, Probe};
 pub use spray::spray_kerberos;
 pub use tgs::kerberoast;
 use tgs_format::{format_tgs_hash, parse_spn};

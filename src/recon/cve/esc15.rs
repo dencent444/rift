@@ -74,7 +74,10 @@ pub(super) async fn check_esc15(ctx: &mut CveCheckContext<'_>) -> CveFinding {
         let enroll_flag = attr_first(e, "msPKI-Enrollment-Flag")
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(0) as u32;
-        let sd = e.bin_attrs.get("nTSecurityDescriptor").and_then(|v| v.first());
+        let sd = e
+            .bin_attrs
+            .get("nTSecurityDescriptor")
+            .and_then(|v| v.first());
         if is_esc15_candidate(schema_ver, enroll_flag, sd) {
             candidates.push(cn);
         }
@@ -197,8 +200,8 @@ mod tests {
         // format_guid reads bytes in mixed endianness; mirror its layout so the
         // GUID round-trips to ENROLL_GUID.
         vec![
-            raw[3], raw[2], raw[1], raw[0], raw[5], raw[4], raw[7], raw[6], raw[8], raw[9], raw[10],
-            raw[11], raw[12], raw[13], raw[14], raw[15],
+            raw[3], raw[2], raw[1], raw[0], raw[5], raw[4], raw[7], raw[6], raw[8], raw[9],
+            raw[10], raw[11], raw[12], raw[13], raw[14], raw[15],
         ]
     }
 }

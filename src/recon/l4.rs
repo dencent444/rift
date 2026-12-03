@@ -271,7 +271,10 @@ async fn enumerate_sessions_ldap(
         let ts = chrono::DateTime::<chrono::Utc>::from_timestamp(last_logon_unix, 0)
             .map(|dt| dt.format("%Y-%m-%d %H:%M UTC").to_string())
             .unwrap_or_else(|| "unknown".into());
-        out.ok(&format!("  Recent logon: {} (lastLogon observed by {}: {})", sam, dc, ts));
+        out.ok(&format!(
+            "  Recent logon: {} (lastLogon observed by {}: {})",
+            sam, dc, ts
+        ));
         sessions.push(SessionInfo {
             host: dc.to_string(),
             username: sam,

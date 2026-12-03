@@ -171,7 +171,10 @@ impl SysvolSource for SmbclientSource {
         if truncated {
             buf.truncate(MAX_LISTING_BYTES);
         }
-        let status = child.wait().await.map_err(|e| anyhow!("wait smbclient: {}", e))?;
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| anyhow!("wait smbclient: {}", e))?;
         // Only enforce the exit status when we read the whole listing; a truncated
         // read closes the pipe and the child dies with a non-zero status by design.
         if !truncated && !status.success() {

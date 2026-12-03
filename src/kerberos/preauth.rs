@@ -44,12 +44,7 @@ pub(super) enum Probe {
 /// Send an AS-REQ with no pre-auth, offering AES256/AES128/RC4, and classify the
 /// reply. Used to learn which etype + salt the KDC wants before encrypting the
 /// pre-auth timestamp, so the flow works on an AES-only (RC4-disabled) KDC.
-pub(super) async fn probe_etype_info(
-    dc: &str,
-    port: u16,
-    realm: &str,
-    username: &str,
-) -> Probe {
+pub(super) async fn probe_etype_info(dc: &str, port: u16, realm: &str, username: &str) -> Probe {
     let mut rng = rand::thread_rng();
     let nonce: u32 = rng.gen();
     let mut req_body = KdcReqBody::default();

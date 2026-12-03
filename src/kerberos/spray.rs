@@ -68,11 +68,17 @@ async fn spray_one(
     let askey = match probe_etype_info(dc, port, &realm, username).await {
         Probe::NotFound => return spray_result(username, false, "user not found"),
         Probe::Network => return spray_result(username, false, "network error"),
-        Probe::OtherError(code) => return spray_result(username, false, note_for_error(Some(code))),
+        Probe::OtherError(code) => {
+            return spray_result(username, false, note_for_error(Some(code)))
+        }
         Probe::AsRepReturned => {
             // DONT_REQUIRE_PREAUTH - the KDC returns an AS-REP without validating
             // the password, so spray cannot confirm the credential here.
-            return spray_result(username, false, "no-preauth account (not validated by spray)");
+            return spray_result(
+                username,
+                false,
+                "no-preauth account (not validated by spray)",
+            );
         }
         Probe::PreauthRequired(entries) => {
             match select_key(&entries, password, None, &realm, username) {
@@ -122,5 +128,9 @@ async fn spray_one(
     if <AsRep as Asn1Object>::parse(&raw).is_ok() {
         return spray_result(username, true, "valid credentials");
     }
-    spray_result(username, false, note_for_error(extract_krb_error_code(&raw)))
+    spray_result(
+        username,
+        false,
+        note_for_error(extract_krb_error_code(&raw)),
+    )
 }

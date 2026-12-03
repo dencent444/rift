@@ -158,7 +158,12 @@ fn current_password_utf16(blob: &[u8]) -> Option<&[u8]> {
         }
     }
     let data = blob.get(current..end)?;
-    let terminator = data.as_chunks::<2>().0.iter().position(|pair| pair == &[0, 0])? * 2;
+    let terminator = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .position(|pair| pair == &[0, 0])?
+        * 2;
     (terminator > 0).then_some(&data[..terminator])
 }
 

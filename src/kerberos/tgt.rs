@@ -102,7 +102,11 @@ pub(super) async fn get_tgt_with_hash(
     // Decrypt AS-REP enc_part to get session key, using the negotiated cipher.
     let cipher = new_kerberos_cipher(askey.etype)?;
     let dec_bytes = cipher
-        .decrypt(&askey.key, KEY_USAGE_AS_REP_ENC_PART, &as_rep.enc_part.cipher)
+        .decrypt(
+            &askey.key,
+            KEY_USAGE_AS_REP_ENC_PART,
+            &as_rep.enc_part.cipher,
+        )
         .map_err(|e| anyhow!("AS-REP decryption failed: {}", e))?;
 
     let (_, enc_rep_part) = <EncAsRepPart as Asn1Object>::parse(&dec_bytes)

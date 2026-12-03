@@ -66,12 +66,15 @@ impl LdapClient {
         // Anonymous simple bind (empty DN + empty password).
         // Bind the operation to a timeout: a TCP-accepting server that never sends
         // a bind response would otherwise hang the scan forever.
-        tokio::time::timeout(Duration::from_secs(OP_TIMEOUT_SECS), ldap.simple_bind("", ""))
-            .await
-            .map_err(|_| anyhow!("LDAP anonymous bind timed out after {}s", OP_TIMEOUT_SECS))?
-            .map_err(|e| anyhow!("LDAP anonymous bind failed: {}", e))?
-            .success()
-            .map_err(|e| anyhow!("LDAP anonymous bind rejected: {}", e))?;
+        tokio::time::timeout(
+            Duration::from_secs(OP_TIMEOUT_SECS),
+            ldap.simple_bind("", ""),
+        )
+        .await
+        .map_err(|_| anyhow!("LDAP anonymous bind timed out after {}s", OP_TIMEOUT_SECS))?
+        .map_err(|e| anyhow!("LDAP anonymous bind failed: {}", e))?
+        .success()
+        .map_err(|e| anyhow!("LDAP anonymous bind rejected: {}", e))?;
         let base_dn = String::new(); // anonymous sessions don't know the base DN
         Ok(Self {
             ldap,
@@ -133,7 +136,13 @@ impl LdapClient {
             ldap.simple_bind(&bind_dn, pass),
         )
         .await
-        .map_err(|_| anyhow!("LDAP bind as '{}' timed out after {}s", bind_dn, OP_TIMEOUT_SECS))?
+        .map_err(|_| {
+            anyhow!(
+                "LDAP bind as '{}' timed out after {}s",
+                bind_dn,
+                OP_TIMEOUT_SECS
+            )
+        })?
         .map_err(|e| anyhow!("LDAP bind as '{}' failed: {}", bind_dn, e))?
         .success()
         .map_err(|e| anyhow!("LDAP bind rejected for '{}': {}", bind_dn, e))?;

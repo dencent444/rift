@@ -29,7 +29,10 @@ pub(super) async fn check(result: &mut AdcsResult, out: &Output) {
                         dns = dns
                     )),
                 };
-                out.info(&format!("[ESC8] CA HTTP open (web enrollment unverified): {}", dns));
+                out.info(&format!(
+                    "[ESC8] CA HTTP open (web enrollment unverified): {}",
+                    dns
+                ));
                 result.esc8.push(finding);
             }
         }

@@ -195,7 +195,11 @@ pub(super) async fn check_gpo_abuse(ldap: &mut LdapClient, _domain: &str, out: &
         let display = crate::ldap::attr_first(e, "displayName").unwrap_or_default();
         // nTSecurityDescriptor is binary - decode the DACL from bin_attrs and look
         // for a dangerous write right held by a non-privileged trustee.
-        let sd = match e.bin_attrs.get("nTSecurityDescriptor").and_then(|v| v.first()) {
+        let sd = match e
+            .bin_attrs
+            .get("nTSecurityDescriptor")
+            .and_then(|v| v.first())
+        {
             Some(b) => b,
             None => continue, // ACL not readable -> cannot assert, stay silent
         };

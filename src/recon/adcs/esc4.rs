@@ -1,7 +1,7 @@
 use super::*;
 use crate::recon::sddl::{
-    is_privileged_sid, parse_dacl, resolve_well_known_sid, rights_name, AceType,
-    RIGHT_GENERIC_ALL, RIGHT_GENERIC_WRITE, RIGHT_WRITE_DACL, RIGHT_WRITE_OWNER,
+    is_privileged_sid, parse_dacl, resolve_well_known_sid, rights_name, AceType, RIGHT_GENERIC_ALL,
+    RIGHT_GENERIC_WRITE, RIGHT_WRITE_DACL, RIGHT_WRITE_OWNER,
 };
 
 /// Rights that let a trustee RECONFIGURE a certificate template into an ESC1
