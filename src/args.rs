@@ -63,6 +63,13 @@ pub struct Args {
     #[arg(long, help = "File with credentials, one user:pass per line")]
     pub creds_file: Option<String>,
 
+    // --- Auto-mode wordlist base ---
+    #[arg(
+        long,
+        help = "Base wordlist for auto-mode AS-REP cracking; each word is expanded into AD-complexity candidates. Defaults to a built-in base set."
+    )]
+    pub wordlist: Option<String>,
+
     // --- Hash authentication (Pass-The-Hash) ---
     #[arg(
         long,

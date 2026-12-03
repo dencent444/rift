@@ -166,6 +166,7 @@ mod creds_parsing {
             u5: None,
             p5: None,
             creds_file: None,
+            wordlist: None,
             ldap_port: 389,
             ldaps_port: 636,
             smb_port: 445,

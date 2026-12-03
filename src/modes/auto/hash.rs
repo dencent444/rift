@@ -1,171 +1,58 @@
-/// Fast AS-REP hash verification using the krb5asrep RC4 format.
-/// Returns true only if the MD4/HMAC-MD5 matches the candidate password.
-/// This is a simplified check - for production use hashcat/john.
+/// Verify a candidate password against an RC4 AS-REP hash.
+///
+/// Hash format (hashcat -m 18200): `$krb5asrep$23$user@REALM:<checksum>$<encdata>`
+/// where <checksum> is the 16-byte RC4-HMAC integrity checksum and <encdata> is
+/// the encrypted part. The Kerberos RC4 cipher takes the two concatenated
+/// (checksum || encdata) and verifies the checksum on decrypt, so a successful
+/// decrypt with the key derived from `password` means the password is correct.
 pub(super) fn verify_asrep_hash(hash: &str, password: &str) -> bool {
-    // Format: $krb5asrep$23$user@DOMAIN:SALT$HASH
-    // We can't do a proper RC4-HMAC check without the full KRB5 crypto stack.
-    // The kerberos_crypto crate provides this:
-    // RC4_HMAC etype = 23 (0x17)
-    if let Ok(cipher) = kerberos_crypto::new_kerberos_cipher(23) {
-        // Extract encrypted data from hash string
-        let parts: Vec<&str> = hash.splitn(5, '$').collect();
-        if parts.len() < 5 {
-            return false;
-        }
-        let after_colon = parts[4]; // "SALT$HASH" portion
-        if let Some((_salt, enc_hex)) = after_colon.split_once('$') {
-            if let Ok(enc_bytes) = hex::decode(enc_hex) {
-                // Derive key from password using Unicode encoding
-                let key: Vec<u8> = {
-                    let wide: Vec<u16> = password.encode_utf16().collect();
-                    let bytes: Vec<u8> = wide.iter().flat_map(|c| c.to_le_bytes()).collect();
-                    // RC4 key = MD4(password_unicode)
-                    let digest = md4_hash(&bytes);
-                    digest.to_vec()
-                };
-                // Try decrypt - if it doesn't panic and returns valid data, it's correct
-                return cipher
-                    .decrypt(&key, 7 /* AS-REP EncryptedData */, &enc_bytes)
-                    .is_ok();
-            }
-        }
+    // AS-REP encrypted part is sealed under the client's long-term key with this
+    // key usage (same value the authenticated AS-REP path uses).
+    const KEY_USAGE_AS_REP_ENC_PART: i32 = 3;
+
+    let parts: Vec<&str> = hash.splitn(5, '$').collect();
+    if parts.len() < 5 || parts[2] != "23" {
+        return false;
     }
-    false
+    // parts[3] = "user@REALM:<checksum>", parts[4] = "<encdata>"
+    let checksum_hex = match parts[3].rsplit(':').next() {
+        Some(c) if !c.is_empty() => c,
+        _ => return false,
+    };
+    let (checksum, enc) = match (hex::decode(checksum_hex), hex::decode(parts[4])) {
+        (Ok(a), Ok(b)) if a.len() == 16 && !b.is_empty() => (a, b),
+        _ => return false,
+    };
+    let mut blob = checksum;
+    blob.extend_from_slice(&enc);
+
+    let cipher = match kerberos_crypto::new_kerberos_cipher(23) {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
+    // RC4 key = NT hash = MD4(UTF-16LE(password)); derived by the crypto library.
+    let key = cipher.generate_key_from_string(password, &[]);
+    cipher
+        .decrypt(&key, KEY_USAGE_AS_REP_ENC_PART, &blob)
+        .is_ok()
 }
 
-/// Minimal MD4 implementation for AS-REP crack (NT hash derivation).
-/// NT hash = MD4(password_utf16le)
-fn md4_hash(input: &[u8]) -> [u8; 16] {
-    // MD4 constants
-    let mut a: u32 = 0x67452301;
-    let mut b: u32 = 0xefcdab89;
-    let mut c: u32 = 0x98badcfe;
-    let mut d: u32 = 0x10325476;
+#[cfg(test)]
+mod tests {
+    use super::verify_asrep_hash;
 
-    // Pad to 64-byte blocks
-    let bit_len = (input.len() as u64) * 8;
-    let mut msg = input.to_vec();
-    msg.push(0x80);
-    while msg.len() % 64 != 56 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bit_len.to_le_bytes());
+    // Real RC4 AS-REP hash captured for svc_backup (password "Chelsea1") from a
+    // Windows Server 2022 KDC during testing.
+    const HASH: &str = "$krb5asrep$23$svc_backup@LAB.LOCAL:c0fc160b6d098840dcd73be0b131461e$d0b1b3fdb1d3cffa16a92c897bb951de2dbb2fa1641d03be3d29465d08bf0e5d8479359427fc183c6f19f24dab217a3ae34b5a7907163b20a2d49d4496f70376fbecac6aed0151db22fce47c14ded507a295178b88b531744949669536b5d690e59943f434fd55a85822a490d4a82b60587de031a5b57032feaa8a7f05ee295d4416228806546d57d1cd444fd07ef50ee08e22e4e360225d42a2506dc3596fcdce2e319b7c4f48fbb2ddfa4576e07f3ce173449d63b1b74c26f104cec33e87c7ba4cb1ff3802cc94e04e556d0195bc95c19a5d";
 
-    for block in msg.as_chunks::<16>().0 {
-        let x: Vec<u32> = block
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect();
-        if x.len() < 4 {
-            continue;
-        }
-
-        let (aa, bb, cc, dd) = (a, b, c, d);
-
-        macro_rules! f {
-            ($x:expr,$y:expr,$z:expr) => {
-                ($x & $y) | ((!$x) & $z)
-            };
-        }
-        macro_rules! g {
-            ($x:expr,$y:expr,$z:expr) => {
-                ($x & $y) | ($x & $z) | ($y & $z)
-            };
-        }
-        macro_rules! h {
-            ($x:expr,$y:expr,$z:expr) => {
-                $x ^ $y ^ $z
-            };
-        }
-        macro_rules! r1 {
-            ($a:expr,$b:expr,$c:expr,$d:expr,$k:expr,$s:expr) => {
-                $a = ($a.wrapping_add(f!($b, $c, $d)).wrapping_add($k)).rotate_left($s)
-            };
-        }
-        macro_rules! r2 {
-            ($a:expr,$b:expr,$c:expr,$d:expr,$k:expr,$s:expr) => {
-                $a = ($a
-                    .wrapping_add(g!($b, $c, $d))
-                    .wrapping_add($k)
-                    .wrapping_add(0x5A827999))
-                .rotate_left($s)
-            };
-        }
-        macro_rules! r3 {
-            ($a:expr,$b:expr,$c:expr,$d:expr,$k:expr,$s:expr) => {
-                $a = ($a
-                    .wrapping_add(h!($b, $c, $d))
-                    .wrapping_add($k)
-                    .wrapping_add(0x6ED9EBA1))
-                .rotate_left($s)
-            };
-        }
-
-        let xi = |i: usize| *x.get(i % x.len()).unwrap_or(&0);
-
-        r1!(a, b, c, d, xi(0), 3);
-        r1!(d, a, b, c, xi(1), 7);
-        r1!(c, d, a, b, xi(2), 11);
-        r1!(b, c, d, a, xi(3), 19);
-        r1!(a, b, c, d, xi(4), 3);
-        r1!(d, a, b, c, xi(5), 7);
-        r1!(c, d, a, b, xi(6), 11);
-        r1!(b, c, d, a, xi(7), 19);
-        r1!(a, b, c, d, xi(8), 3);
-        r1!(d, a, b, c, xi(9), 7);
-        r1!(c, d, a, b, xi(10), 11);
-        r1!(b, c, d, a, xi(11), 19);
-        r1!(a, b, c, d, xi(12), 3);
-        r1!(d, a, b, c, xi(13), 7);
-        r1!(c, d, a, b, xi(14), 11);
-        r1!(b, c, d, a, xi(15), 19);
-
-        r2!(a, b, c, d, xi(0), 3);
-        r2!(d, a, b, c, xi(4), 5);
-        r2!(c, d, a, b, xi(8), 9);
-        r2!(b, c, d, a, xi(12), 13);
-        r2!(a, b, c, d, xi(1), 3);
-        r2!(d, a, b, c, xi(5), 5);
-        r2!(c, d, a, b, xi(9), 9);
-        r2!(b, c, d, a, xi(13), 13);
-        r2!(a, b, c, d, xi(2), 3);
-        r2!(d, a, b, c, xi(6), 5);
-        r2!(c, d, a, b, xi(10), 9);
-        r2!(b, c, d, a, xi(14), 13);
-        r2!(a, b, c, d, xi(3), 3);
-        r2!(d, a, b, c, xi(7), 5);
-        r2!(c, d, a, b, xi(11), 9);
-        r2!(b, c, d, a, xi(15), 13);
-
-        r3!(a, b, c, d, xi(0), 3);
-        r3!(d, a, b, c, xi(8), 9);
-        r3!(c, d, a, b, xi(4), 11);
-        r3!(b, c, d, a, xi(12), 15);
-        r3!(a, b, c, d, xi(2), 3);
-        r3!(d, a, b, c, xi(10), 9);
-        r3!(c, d, a, b, xi(6), 11);
-        r3!(b, c, d, a, xi(14), 15);
-        r3!(a, b, c, d, xi(1), 3);
-        r3!(d, a, b, c, xi(9), 9);
-        r3!(c, d, a, b, xi(5), 11);
-        r3!(b, c, d, a, xi(13), 15);
-        r3!(a, b, c, d, xi(3), 3);
-        r3!(d, a, b, c, xi(11), 9);
-        r3!(c, d, a, b, xi(7), 11);
-        r3!(b, c, d, a, xi(15), 15);
-
-        a = a.wrapping_add(aa);
-        b = b.wrapping_add(bb);
-        c = c.wrapping_add(cc);
-        d = d.wrapping_add(dd);
+    #[test]
+    fn correct_password_verifies() {
+        assert!(verify_asrep_hash(HASH, "Chelsea1"));
     }
 
-    let mut out = [0u8; 16];
-    out[..4].copy_from_slice(&a.to_le_bytes());
-    out[4..8].copy_from_slice(&b.to_le_bytes());
-    out[8..12].copy_from_slice(&c.to_le_bytes());
-    out[12..].copy_from_slice(&d.to_le_bytes());
-    out
+    #[test]
+    fn wrong_password_rejected() {
+        assert!(!verify_asrep_hash(HASH, "Chelsea2"));
+        assert!(!verify_asrep_hash(HASH, "password"));
+    }
 }
