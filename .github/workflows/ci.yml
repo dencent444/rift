@@ -18,11 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Toolchain version is pinned in rust-toolchain.toml (channel = "1.100.1").
-      # dtolnay/rust-toolchain reads that file automatically when no `toolchain` key is set.
-      - name: Install Rust toolchain (from rust-toolchain.toml)
+      # Keep this in step with the channel pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
 
       - name: Cache cargo registry + build
@@ -63,6 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
+        continue-on-error: true  # advisory job; a failed install must not red the build
       - name: Audit
         run: cargo audit
         continue-on-error: true  # advisory-only; promote to hard gate when cargo-deny is added
